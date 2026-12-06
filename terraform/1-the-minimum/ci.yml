@@ -13,9 +13,11 @@ on:
         type: boolean
         default: false
   push:
+    # The terraform folder, and nothing else. An edit to the application is not
+    # a reason to apply infrastructure: this pipeline declares the place, it
+    # does not deploy the code.
     paths:
       - "terraform/1-the-minimum/**"
-      - "app/**"
 
 permissions:
   contents: read

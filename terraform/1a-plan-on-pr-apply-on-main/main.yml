@@ -8,9 +8,11 @@ name: terraform-model1a-main
 on:
   push:
     branches: [main]
+    # The terraform folder, and nothing else. An edit to the application is not
+    # a reason to apply infrastructure: this pipeline declares the place, it
+    # does not deploy the code.
     paths:
       - "terraform/1a-plan-on-pr-apply-on-main/**"
-      - "app/**"
   workflow_dispatch:
 
 permissions:
