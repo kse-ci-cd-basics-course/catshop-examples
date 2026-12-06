@@ -1,8 +1,9 @@
 # THE PIPELINE — half two: a merge to main.
 #
 # A merge is a different event, on a different commit, and it is the only one
-# allowed to publish. Test, build, push to GHCR, then QA against what was
-# published — by DIGEST, so what QA checked is what was shipped.
+# allowed to publish. Test, build, push to GHCR, QA against what was published
+# — by DIGEST, so what QA checked is what was shipped — and then deploy that
+# same digest.
 #
 # No cache anywhere in here on purpose — add one once you have read
 # ../../topics/cache-*.yml and ../../pipeline/10-cache-deps.
@@ -13,6 +14,7 @@ on:
     branches: [main]
     paths:
       - "app/**"
+      - "terraform/3-gcp-github-oidc/**"
       - ".github/workflows/main.yml"
       - ".github/actions/**"
   workflow_dispatch:
@@ -23,6 +25,9 @@ concurrency:
 
 permissions:
   contents: read
+  # The deploy job mints a token to present to Google. It is opt-in per
+  # workflow and the default is no credential, which is the right default.
+  id-token: write
   packages: write      # without this the push answers 403
 
 jobs:
@@ -85,3 +90,16 @@ jobs:
         with:
           environment: sandbox
           host: http://localhost:8080
+
+  # ── deploy ──────────────────────────────────────────────────────────────────
+  #
+  # The digest QA just checked is the digest deployed — not the tag it was
+  # pushed under, and not a fresh build. Automatic here: the merge was the
+  # decision, and `production` still holds it for a reviewer.
+  deploy:
+    needs: [publish, qa]
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      apply: true
+      environment: production
+      image: ${{ needs.publish.outputs.image }}@${{ needs.publish.outputs.digest }}

@@ -1,0 +1,86 @@
+# Three environments, one artifact, three states.
+#
+# The thing to notice: the three deploy jobs are the SAME job. They differ in
+# the environment they claim and the folder they run in. Everything else -
+# the digest, the steps, the module - is identical, which is the point.
+name: three environments
+
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+  id-token: write
+
+jobs:
+  # ── one digest, decided once ───────────────────────────────────────────────
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      image: ${{ steps.pin.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pin
+        # Nothing downstream builds. Resolve the tag to a digest HERE, once,
+        # and hand the digest on: the bytes in prod are then the bytes qa
+        # tested, not a rebuild of the same commit.
+        run: |
+          set -euo pipefail
+          digest=$(docker buildx imagetools inspect \
+                     "ghcr.io/${{ github.repository }}:${{ github.sha }}" \
+                     --format '{{json .Manifest.Digest}}' | tr -d '"')
+          echo "image=ghcr.io/${{ github.repository }}@${digest}" >> "$GITHUB_OUTPUT"
+
+  # ── the shared half, first and once ────────────────────────────────────────
+  infra:
+    needs: resolve
+    runs-on: ubuntu-24.04
+    environment: shared
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+      - run: terraform -chdir=infra init
+      - run: terraform -chdir=infra apply -auto-approve
+        env:
+          TF_VAR_docker_host: ${{ vars.DOCKER_HOST }}
+          TF_VAR_port:        ${{ vars.PORT }}
+          TF_VAR_db_password: ${{ secrets.DB_PASSWORD }}
+
+  # ── and then the same job, three times ─────────────────────────────────────
+  dev:
+    needs: [resolve, infra]
+    runs-on: ubuntu-24.04
+    environment:
+      name: dev
+      url: ${{ vars.BASE_URL }}/dev/
+    steps: &deploy
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+      # -chdir is the whole difference between these three jobs.
+      - run: terraform -chdir=envs/${{ github.job }} init
+      - run: terraform -chdir=envs/${{ github.job }} apply -auto-approve
+        env:
+          TF_VAR_docker_host: ${{ vars.DOCKER_HOST }}
+          TF_VAR_image:       ${{ needs.resolve.outputs.image }}
+          TF_VAR_db_password: ${{ secrets.DB_PASSWORD }}
+      - run: curl -fsS "${{ vars.BASE_URL }}/${{ github.job }}/health"
+
+  qa:
+    needs: [resolve, dev]        # qa does not start until dev worked
+    runs-on: ubuntu-24.04
+    environment:
+      name: qa
+      url: ${{ vars.BASE_URL }}/qa/
+    steps: *deploy
+
+  prod:
+    needs: [resolve, qa]         # and prod waits for qa, AND for a human:
+    runs-on: ubuntu-24.04        # the required reviewer is on the environment,
+    environment:                 # not in this file
+      name: prod
+      url: ${{ vars.BASE_URL }}/prod/
+    steps: *deploy

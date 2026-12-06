@@ -1,0 +1,24 @@
+# Generated from var.envs. Adding a fourth environment is one list entry.
+#
+# These upstream names point at containers this root does NOT create - they are
+# created by envs/<name>, in their own states. An environment nobody has
+# deployed yet therefore answers 502 through here. That is correct behaviour,
+# not a broken proxy: the route exists, the thing behind it does not.
+server {
+    listen 8080;
+
+%{ for env in envs ~}
+    location /${env}/ {
+        proxy_pass http://app-${env}:8080/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Request-ID $request_id;
+
+        # A stopped replica refuses the connection instantly; without these two
+        # lines that refusal is what the caller gets.
+        proxy_next_upstream     error timeout http_502 http_503;
+        proxy_connect_timeout   2s;
+    }
+%{ endfor ~}
+
+    location /health { return 200 "ok\n"; }
+}

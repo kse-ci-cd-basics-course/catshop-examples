@@ -1,8 +1,9 @@
 # THE PIPELINE — half one: every pull request.
 #
-# This is the finished thing, not a chapter. It is what lab 2 asks for, in the
-# shape the course recommends: test, then build the image to prove it still
-# builds, and run QA. Nothing is published from a pull request.
+# This is the finished thing, not a chapter: test, build the image to prove it
+# still builds, run QA, and check the infrastructure change the same way.
+# Nothing is published from a pull request, and nothing is applied without
+# somebody pressing a button.
 #
 # No cache anywhere in here on purpose — add one once you have read
 # ../../topics/cache-*.yml and ../../pipeline/10-cache-deps.
@@ -12,6 +13,7 @@ on:
   pull_request:
     paths:
       - "app/**"
+      - "terraform/3-gcp-github-oidc/**"
       - ".github/workflows/pull-request.yml"
       - ".github/actions/**"
 
@@ -22,6 +24,9 @@ concurrency:
 
 permissions:
   contents: read
+  # Only so the terraform jobs can mint a token for Google. It is opt-in per
+  # workflow and the default is no credential.
+  id-token: write
 
 jobs:
   test:
@@ -60,3 +65,14 @@ jobs:
         with:
           environment: sandbox
           host: ${{ vars.APP_HOST }}
+
+  # ── the infrastructure change, checked but not made ─────────────────────────
+  #
+  # One definition of plan-and-maybe-apply, called with apply: false. There is
+  # no apply job in this workflow at all — not even one waiting for approval,
+  # because a job that waits is still a job that started by itself. Deploying a
+  # branch is deploy-branch.yml, and a person has to press it.
+  terraform:
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      apply: false
