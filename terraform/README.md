@@ -8,6 +8,13 @@ runs Terraform**, and **who keeps the state**.
 | **1** | `1-the-minimum` | a GitHub runner | HCP | none — it is the Docker socket | **an HCP token** |
 | **2** | `2-gcp-hcp-applies` | **HCP** | HCP | HCP → Google | **nothing**, not even a backend block |
 | **3** | `3-gcp-github-oidc` | a GitHub runner | **a GCS bucket** | OIDC → Workload Identity | **nothing** |
+| **4** | `4-three-environments` | a GitHub runner | **four** HCP workspaces | none — the Docker socket again | **nothing** |
+
+**Four is a different axis entirely.** One to three differ on *who runs it* and *who keeps the
+state*; four differs on **how many states there are**. One module, three thin environment roots and
+a shared root — because one root holding all three environments means one state holding all three,
+and then a `destroy` meant for dev reaches production. What is not in the state cannot be destroyed
+by it.
 
 Model 1 is a mock environment on purpose: the provider is `kreuzwerker/docker`, so the
 endpoint is a daemon rather than a datacentre and nothing is billed. Everything about plan,
