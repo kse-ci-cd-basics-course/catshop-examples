@@ -1,0 +1,44 @@
+# The app exposes the same latency twice: as a histogram, and as a gauge of the
+# last request's duration. One of them can answer "how slow is the slow end".
+#
+#   docker compose up
+#   open http://localhost:8432/vmui/
+#
+# SLOW_RATE is high so there is a real tail to find.
+name: obs-histogram
+
+services:
+  app:
+    image: python:3.13-alpine
+    command: ["python", "/app/app.py"]
+    volumes: ["../app.py:/app/app.py:ro"]
+    # python's http.server ignores SIGTERM, so without this `docker compose
+    # stop app` waits the full 10-second default before SIGKILL — ten seconds
+    # of the app still answering, which is longer than the scrape interval and
+    # makes "watch up go to 0" look broken.
+    stop_grace_period: 1s
+    environment:
+      APP_ENV: dev
+      SLOW_RATE: "0.2"          # one request in five is slow
+      ERROR_RATE: "0.02"
+    ports: ["8004:8000"]
+
+  platform:
+    image: victoriametrics/victoria-metrics:v1.157.0
+    command:
+      - -promscrape.config=/etc/vm/scrape.yml
+      - -retentionPeriod=1d
+      # VictoriaMetrics hides the most recent -search.latencyOffset from
+      # instant queries, so a scrape that is still in flight is never shown as
+      # a dip to zero. The DEFAULT IS 30s, which with a 5s scrape interval
+      # means every change takes half a minute to appear and the example looks
+      # broken. The rule is latencyOffset >= scrape_interval; here both are 5s.
+      - -search.latencyOffset=5s
+      - -storageDataPath=/vm
+    volumes: ["./scrape.yml:/etc/vm/scrape.yml:ro"]
+    ports: ["8432:8428"]
+
+  load:
+    image: alpine:3.21
+    depends_on: [app]
+    command: ["sh", "-c", "while :; do wget -qO- http://app:8000/ >/dev/null 2>&1 || true; sleep 0.2; done"]

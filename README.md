@@ -8,6 +8,7 @@
 | `topics/` | **one file per question** — triggers, cache, concurrency, retry, reuse, environments, artifacts |
 | `by-hand/` | the same actions with the action **removed**, written as the HTTP it is |
 | `terraform/` | **deploying it** — the same stack three ways, and the two axes they differ on: who runs Terraform, and who keeps the state |
+| `observability/` | **seeing it** — pull against push, and the three mistakes that survive either: a label anyone can forge, a label nobody can bound, and a gauge where a histogram belonged |
 
 `docs/` is not an example — it is the site GitHub Pages serves, and the only reason it is
 here is that `topics/triggers-docs-pages.yml` subscribes to `docs/**` while the pipeline

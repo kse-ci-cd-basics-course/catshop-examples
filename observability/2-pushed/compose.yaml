@@ -1,0 +1,72 @@
+# The same application and the same storage as 1-pulled. One difference: the
+# sender opens the connection.
+#
+#   docker compose up
+#   open http://localhost:8429/vmui/     (login: course / not-a-real-secret)
+name: obs-pushed
+
+services:
+  app:
+    image: python:3.13-alpine
+    command: ["python", "/app/app.py"]
+    volumes: ["../app.py:/app/app.py:ro"]
+    # python's http.server ignores SIGTERM, so without this `docker compose
+    # stop app` waits the full 10-second default before SIGKILL — ten seconds
+    # of the app still answering, which is longer than the scrape interval and
+    # makes "watch up go to 0" look broken.
+    stop_grace_period: 1s
+    environment:
+      APP_ENV: dev
+      ERROR_RATE: "0.08"
+      SLOW_RATE: "0.15"
+    ports: ["8001:8000"]
+
+  # The platform, with NO scrape config: it is not fetching anything. It only
+  # accepts writes — and because it accepts writes, it now needs to know who is
+  # allowed to write. That is the credential appearing.
+  #
+  # -httpAuth.* covers every route, which is the honest shape: an endpoint that
+  # takes data must authenticate, and the same switch then also guards reads.
+  platform:
+    image: victoriametrics/victoria-metrics:v1.157.0
+    command:
+      - -retentionPeriod=1d
+      # VictoriaMetrics hides the most recent -search.latencyOffset from
+      # instant queries, so a scrape that is still in flight is never shown as
+      # a dip to zero. The DEFAULT IS 30s, which with a 5s scrape interval
+      # means every change takes half a minute to appear and the example looks
+      # broken. The rule is latencyOffset >= scrape_interval; here both are 5s.
+      - -search.latencyOffset=5s
+      - -storageDataPath=/vm
+      - -httpAuth.username=course
+      - -httpAuth.password=not-a-real-secret
+    ports: ["8429:8428"]
+
+  # The sender. It scrapes the app locally, then pushes. It holds the
+  # platform's address AND the password — in an example, in plaintext, in this
+  # file. In anger that is a secret, and now you have one to rotate.
+  sender:
+    image: victoriametrics/vmagent:v1.157.0
+    depends_on: [platform, app]
+    command:
+      - -promscrape.config=/etc/vm/vmagent.yml
+      - -remoteWrite.url=http://platform:8428/api/v1/write
+      - -remoteWrite.basicAuth.username=course
+      - -remoteWrite.basicAuth.password=not-a-real-secret
+      # A buffer on disk, because the sender decides when to send and the
+      # platform might be down when it does. Pull has no equivalent of this
+      # and needs none: a failed fetch is just a failed fetch.
+      - -remoteWrite.tmpDataPath=/tmp/vmagent
+    volumes: ["./vmagent.yml:/etc/vm/vmagent.yml:ro"]
+
+  load:
+    image: alpine:3.21
+    depends_on: [app]
+    command:
+      - sh
+      - -c
+      - |
+        while :; do
+          wget -qO- "http://app:8000/" >/dev/null 2>&1 || true
+          sleep 0.3
+        done
