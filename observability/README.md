@@ -10,7 +10,7 @@ data is**.
 | **3** | `3-who-decides-the-labels` | both, side by side | — | the difference |
 | **4** | `4-cardinality` | either | — | the mistake |
 | **5** | `5-histogram-not-gauge` | either | — | the shape of the data |
-| **→** | **`lab-05-your-turn`** | **the platform** | **none** | **yours to finish** |
+| **6** | `6-two-environments` | **the platform** | none | lab 5's shape, complete |
 
 One and two are the same application and the same storage. The *only* difference is which side
 opens the connection — and that one difference decides whether a credential exists, whether a label
@@ -47,12 +47,13 @@ per student and a collector container per space.
 Logs stay on the machine, read from the container's stdout by the pipeline, for exactly the reason
 above: there is no endpoint to GET a log stream from.
 
-## And one that is not an answer
+## Six is the course box in miniature
 
-`lab-05-your-turn/` is lab 5's shape with the two interesting files emptied out:
-two environments, one port, one proxy, one platform. You write the routing and
-the scrape config; `CHECKS.md` has six checks that tell you which of the six
-possible mistakes you made. Do it before you write the Terraform.
+`6-two-environments/` is lab 5's shape, complete and running: two environments,
+one published port, one proxy outside both, one platform scraping by path. The
+routing is the part you write in the lab; `scrape.yml` is the part the course
+generates from the roster, included so the scrape is not magic. `CHECKS.md` has
+six checks for your own stack.
 
 ## Running them
 

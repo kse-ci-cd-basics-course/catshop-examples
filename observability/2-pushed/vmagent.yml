@@ -1,12 +1,6 @@
-# The sender's configuration, in the push arrangement.
-#
-# Note what IS here and was not in 1-pulled/scrape.yml: this file lives on the
-# sender's side, and the platform's address is in it. The credential is in
-# compose.yaml beside it, as -remoteWrite.basicAuth.password.
-#
-# vmagent still scrapes locally — something has to turn an endpoint into
-# samples. The difference is only which side opens the connection to the
-# platform, and it is the whole difference this example exists for.
+# The SENDER's config. Compare 1-pulled/scrape.yml: same scraping, but this
+# file lives on the sender's side and the platform's address and credential sit
+# beside it in compose.yaml.
 global:
   scrape_interval: 5s
   scrape_timeout: 3s

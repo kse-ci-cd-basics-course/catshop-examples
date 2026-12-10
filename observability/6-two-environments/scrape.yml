@@ -1,0 +1,31 @@
+# The platform's side. You never write this.
+#
+# On the course box it is generated from roster.json, one file per student, and
+# you do not have access to it. It is here so the scrape is not magic.
+global:
+  scrape_interval: 5s
+  scrape_timeout: 3s
+
+scrape_configs:
+  - job_name: my-environments
+    static_configs:
+      # ONE address, two targets. Both environments are behind one proxy on one
+      # port, so the path is what separates them — that is what
+      # __metrics_path__ is for.
+      - targets: ["proxy:80"]
+        labels:
+          student: your-github-login
+          env: integration
+          __metrics_path__: /integration/metrics
+      - targets: ["proxy:80"]
+        labels:
+          student: your-github-login
+          env: prod
+          __metrics_path__: /prod/metrics
+
+  # Always-working reference. If this is down, the problem is not your config.
+  - job_name: platform
+    static_configs:
+      - targets: ["platform:8428"]
+        labels:
+          role: platform

@@ -1,0 +1,43 @@
+# The same proxy as nginx.conf, rendered by Terraform from a loop over your
+# environment names — so adding a third is one entry in one variable.
+#
+#   locals { envs = { integration = {}, prod = {} } }
+#
+#   content = templatefile("$${path.module}/nginx.conf.tftpl", {
+#     envs = keys(local.envs)
+#     port = 8000
+#   })
+
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+server {
+  listen 80;
+  server_name _;
+
+  location = /health {
+    access_log off;
+    default_type text/plain;
+    return 200 "proxy ok\n";
+  }
+
+  location ~ ^/(${join("|", envs)})/metrics$$ {
+    if ($$http_x_forwarded_for != "") { return 403; }
+    set $$up_m "app-$$1";
+    proxy_pass http://$$up_m:${port}/metrics;
+  }
+
+%{ for env in envs ~}
+  location /${env}/ {
+    set $$up app-${env};
+    rewrite ^/${env}/(.*)$$ /$$1 break;
+    proxy_pass http://$$up:${port};
+    proxy_set_header Host $$host;
+    proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+  }
+%{ endfor ~}
+
+  location / {
+    default_type text/plain;
+    return 404 "catshop: no environment at this path\n";
+  }
+}

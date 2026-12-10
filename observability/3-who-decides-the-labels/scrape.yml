@@ -1,27 +1,22 @@
-# Two jobs reading the SAME application, differing only in honor_labels.
-#
-# The app emits app_claimed_env{env="whatever-i-want"} on purpose. What each
-# job does with that is the example.
+# Two jobs, same target, differing only in honor_labels. The app emits
+# app_claimed_env{env="whatever-i-want"} on purpose.
 global:
   scrape_interval: 5s
   scrape_timeout: 3s
 
 scrape_configs:
-  # The default, and the right one. The scraper's label wins; the target's is
-  # kept under a prefix so nothing is silently thrown away.
+  # The default, and the right one: the scraper's label wins, the target's is
+  # kept under a prefix rather than discarded.
   - job_name: scraper-decides
-    honor_labels: false          # the default, written out to be visible
+    honor_labels: false
     static_configs:
       - targets: ["app:8000"]
-        labels:
-          env: dev
+        labels: {env: dev}
 
-  # The same target, trusting whatever it says. This is what a PUSH-based
-  # platform does by construction: there is no scraper-side label to prefer,
-  # because there is no scraper.
+  # Trusting whatever the target says. This is what a PUSH platform does by
+  # construction — there is no scraper-side label to prefer.
   - job_name: target-decides
     honor_labels: true
     static_configs:
       - targets: ["app:8000"]
-        labels:
-          env: dev
+        labels: {env: dev}

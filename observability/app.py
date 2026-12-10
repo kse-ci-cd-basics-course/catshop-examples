@@ -1,15 +1,12 @@
-"""The application all five examples use. One file, no framework magic.
+"""The application every example here uses. One file, no framework.
 
-It exposes the four things lab 6 asks for and nothing it does not:
-
-  /            some work to measure, with a configurable error rate
-  /metrics     Prometheus text: a counter by status, an error counter, a histogram
+  /            work to measure, with a configurable error rate
+  /metrics     a counter by status, an error counter, a latency histogram
   /health      liveness
   /ready       a hash of the configuration this copy was started with
 
-The metric names are deliberately boring. What matters is the TYPE of each one,
-which is the thing you cannot change later without breaking every query written
-against it.
+The names are boring on purpose. The TYPE of each metric is what you cannot
+change later without breaking every query written against it.
 """
 import hashlib
 import json
@@ -22,21 +19,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock
 
 ENV = os.environ.get("APP_ENV", "dev")
-# Read, hashed into /ready, and never connected to. The point here is that two
-# environments pointed at two different databases are observably two different
-# environments; talking to it is lab 5's job, not this example's.
+# Hashed into /ready, never connected to. Two environments pointed at two
+# databases are observably two environments.
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 ERROR_RATE = float(os.environ.get("ERROR_RATE", "0.05"))
 SLOW_RATE = float(os.environ.get("SLOW_RATE", "0.1"))
 PORT = int(os.environ.get("PORT", "8000"))
 
-# Buckets chosen for THIS application, not the library defaults. The defaults
-# run .005 .01 .025 .05 .075 .1 .25 .5 .75 1 2.5 5 7.5 10, which spends eleven
-# of its fourteen boundaries on latencies this service never has and leaves a
-# single boundary between 100ms and 250ms, where all the interesting answers
-# are. A bucket boundary you do not have is an answer you cannot give: p95 is
-# interpolated WITHIN a bucket, so the width of the bucket it lands in is the
-# width of your error bar.
+# Chosen for THIS app, not the library defaults, which spend eleven of
+# fourteen boundaries on latencies this service never has. p95 is interpolated
+# WITHIN a bucket, so a bucket's width is your error bar.
 BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.5, 1.0]
 
 LOCK = Lock()
@@ -67,8 +59,7 @@ def observe(seconds, status, rid):
         SUM += seconds
         if status >= 500:
             ERRORS += 1
-        # Cumulative: every bucket counts everything at or below its boundary,
-        # which is what le= means and why the last one is +Inf.
+        # Cumulative: le= means "at or below", hence the final +Inf.
         for i, b in enumerate(BUCKETS):
             if seconds <= b:
                 BUCKET_HITS[i] += 1
@@ -100,16 +91,14 @@ def render():
         out.append(f"app_request_seconds_sum {SUM:.6f}")
         out.append(f"app_request_seconds_count {BUCKET_HITS[-1]}")
 
-        # A gauge of the last request's duration, for 5-histogram-not-gauge to
-        # compare against. It is here to be shown insufficient, not to be used.
+        # For example 5 to compare against. Shown insufficient, not used.
         out += [
             "# HELP app_last_request_seconds The most recent request's duration.",
             "# TYPE app_last_request_seconds gauge",
             f"app_last_request_seconds {LAST[0]:.6f}",
         ]
 
-        # A label the example platform must override: honor_labels is false, so
-        # this arrives as exported_env and the scraper's env wins.
+        # honor_labels is false, so this arrives as exported_env.
         out += [
             "# HELP app_claimed_env What this copy says it is.",
             "# TYPE app_claimed_env gauge",
@@ -126,9 +115,7 @@ def render():
     return "\n".join(out) + "\n"
 
 
-# Everything this copy was configured with, hashed. Two environments that
-# return the same hash are the same environment wearing two names, which is the
-# check lab 5 is graded on.
+# Two environments returning the same hash are one environment with two names.
 CFG_HASH = hashlib.sha256(
     json.dumps({"env": ENV, "error_rate": ERROR_RATE, "slow_rate": SLOW_RATE,
                 "database_url": DATABASE_URL}, sort_keys=True).encode()
@@ -149,9 +136,8 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
-        # The id comes from the caller when there is one, so one id spans every
-        # service a request touched. Invented only when absent, and returned, so
-        # the caller can quote it in a bug report.
+        # From the caller when present, so one id spans every service the
+        # request touched. Invented only when absent, and returned.
         rid = self.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]
 
         if self.path.startswith("/metrics"):
