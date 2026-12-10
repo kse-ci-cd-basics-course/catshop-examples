@@ -1,0 +1,74 @@
+# The same file as nginx.conf, as Terraform renders it — and the reason lab 5
+# asks for a loop rather than two copies.
+#
+# Rendered with templatefile() from a map of your environments, so adding a
+# third is one entry in one variable and not an edit here. Lab 4 made you do
+# this once with `count` and a list of web copies; this is the same mechanism
+# over named environments, which is what `for_each` gives you.
+#
+#   locals {
+#     envs = {
+#       integration = { replicas = 1 }
+#       prod        = { replicas = 2 }
+#     }
+#   }
+#
+#   resource "docker_container" "proxy" {
+#     upload {
+#       file    = "/etc/nginx/conf.d/default.conf"
+#       content = templatefile("$${path.module}/nginx.conf.tftpl", {
+#         envs = keys(local.envs)
+#         port = 8000
+#       })
+#     }
+#   }
+#
+# Note what is NOT passed in: the login, the public URL, the state name. The
+# proxy does not need to know any of them.
+
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+server {
+  listen 80;
+  server_name _;
+
+  location = /health {
+    access_log off;
+    default_type text/plain;
+    return 200 "proxy ok\n";
+  }
+
+  # ── TODO · one block, every environment ───────────────────────────────────
+  # Write the loop. Terraform's template syntax:
+  #
+  #   %{ for env in envs ~}
+  #   location /${env}/ {
+  #       ... }
+  #   %{ endfor ~}
+  #
+  # The `~` trims the newline the directive would otherwise leave behind; drop
+  # it and the rendered file is readable but full of blank lines.
+  #
+  # ${port} is the app's port. $${...} escapes a literal dollar for nginx's own
+  # variables — `$${host}` renders as `$host`, and forgetting the double dollar
+  # is the error you will hit first: Terraform tries to resolve `$host` as one
+  # of ITS variables and fails with "There is no variable named host".
+  #
+  # Everything you worked out in nginx.conf goes inside the loop, including the
+  # rewrite and the X-Forwarded-For rule. Get it working there first, then
+  # template it — a loop over a config you have not proved is two problems at
+  # once.
+  #
+  # The rewrite needs care here, because it contains both kinds of dollar:
+  #
+  #   rewrite ^/${env}/(.*)$$ /$$1 break;
+  #
+  # `${env}` is Terraform's, interpolated at plan time. `$$1` and `$$` are
+  # nginx's, escaped so Terraform leaves them alone. Get this wrong and the
+  # error is "There is no variable named 1", which at least says what happened.
+
+  location / {
+    default_type text/plain;
+    return 404 "catshop: no environment at this path\n";
+  }
+}

@@ -1,0 +1,52 @@
+# YOUR WORK. Two TODOs.
+#
+# This is the platform's side, and on the course box you do NOT write it — it
+# is generated from roster.json by catshop-vm-targets and you never see it.
+# You write it here once so that you know what is being done to you, and so
+# that "the platform cannot see my metrics" is a thing you can reason about
+# instead of a thing you report.
+global:
+  scrape_interval: 5s
+  scrape_timeout: 3s
+
+scrape_configs:
+  - job_name: my-environments
+
+    # ── TODO 1 ─────────────────────────────────────────────────────────────
+    # Two targets: integration and prod.
+    #
+    # The catch, and it is the whole lesson: there is only ONE address. Your
+    # two environments are behind one proxy on one port, so both targets are
+    # `proxy:80` and what distinguishes them is the PATH.
+    #
+    # `__metrics_path__` is the meta-label the scraper reads to decide which
+    # path to GET. Set it per target, and one address becomes two targets:
+    #
+    #   static_configs:
+    #     - targets: ["proxy:80"]
+    #       labels:
+    #         env: integration
+    #         __metrics_path__: /integration/metrics
+    #     - ...
+    #
+    # That is exactly the file the course generates for you, with 127.0.0.1
+    # and your own port in place of proxy:80.
+
+    # ── TODO 2 ─────────────────────────────────────────────────────────────
+    # Give both targets a `student` label with your GitHub login.
+    #
+    # Then look at what the app emits: app_claimed_env{env="whatever-i-want"}.
+    # Your label and its label collide. Work out which one wins and why, and
+    # check your answer against 3-who-decides-the-labels.
+    #
+    # On the course box this label comes from roster.json and you cannot
+    # influence it at all. That is not an inconvenience — it is the reason a
+    # scraped label is worth more than a pushed one.
+
+  # Given: the platform scraping itself, so you always have one target that
+  # works. If this one is down, the problem is not your configuration.
+  - job_name: platform
+    static_configs:
+      - targets: ["platform:8428"]
+        labels:
+          role: platform

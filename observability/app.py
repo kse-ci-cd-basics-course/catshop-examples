@@ -22,6 +22,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock
 
 ENV = os.environ.get("APP_ENV", "dev")
+# Read, hashed into /ready, and never connected to. The point here is that two
+# environments pointed at two different databases are observably two different
+# environments; talking to it is lab 5's job, not this example's.
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
 ERROR_RATE = float(os.environ.get("ERROR_RATE", "0.05"))
 SLOW_RATE = float(os.environ.get("SLOW_RATE", "0.1"))
 PORT = int(os.environ.get("PORT", "8000"))
@@ -122,9 +126,12 @@ def render():
     return "\n".join(out) + "\n"
 
 
+# Everything this copy was configured with, hashed. Two environments that
+# return the same hash are the same environment wearing two names, which is the
+# check lab 5 is graded on.
 CFG_HASH = hashlib.sha256(
-    json.dumps({"env": ENV, "error_rate": ERROR_RATE,
-                "slow_rate": SLOW_RATE}, sort_keys=True).encode()
+    json.dumps({"env": ENV, "error_rate": ERROR_RATE, "slow_rate": SLOW_RATE,
+                "database_url": DATABASE_URL}, sort_keys=True).encode()
 ).hexdigest()[:12]
 
 
@@ -174,7 +181,7 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     log("info", "starting", port=PORT, config_hash=CFG_HASH,
-        buckets=len(BUCKETS))
+        buckets=len(BUCKETS), database=bool(DATABASE_URL))
     try:
         ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
     except KeyboardInterrupt:
