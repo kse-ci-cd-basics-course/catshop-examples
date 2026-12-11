@@ -1,0 +1,18 @@
+# The whole of "being monitored", when the platform pulls.
+#
+# Note what is absent: any credential, and anything on the application's side.
+# The app does not know this file exists.
+global:
+  scrape_interval: 5s          # 5s to watch; 15-60s in anger
+  scrape_timeout: 3s
+
+scrape_configs:
+  - job_name: the-app
+    static_configs:
+      - targets: ["app:8000"]
+        # Assigned by the scraper, from its own config. honor_labels defaults
+        # to false, so a target emitting its own `env` arrives as
+        # `exported_env` and this value wins. See example 3.
+        labels:
+          env: dev
+          owner: platform-team

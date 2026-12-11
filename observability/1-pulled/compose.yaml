@@ -1,0 +1,38 @@
+# docker compose up, then:
+#   http://localhost:8428/vmui/     the platform
+#   http://localhost:8000/metrics   what it reads
+name: obs-pulled
+
+services:
+  # One port, no monitoring configuration, no token.
+  app:
+    image: python:3.13-alpine
+    command: ["python", "/app/app.py"]
+    volumes: ["../app.py:/app/app.py:ro"]
+    # python's http.server ignores SIGTERM; without this, `compose stop app`
+    # waits 10s before SIGKILL and "watch up go to 0" looks broken.
+    stop_grace_period: 1s
+    environment:
+      APP_ENV: dev
+      ERROR_RATE: "0.08"
+      SLOW_RATE: "0.15"
+    ports: ["8000:8000"]
+
+  # Holds the target list and does the fetching.
+  platform:
+    image: victoriametrics/victoria-metrics:v1.157.0
+    command:
+      - -promscrape.config=/etc/vm/scrape.yml
+      - -retentionPeriod=1d
+      - -storageDataPath=/vm
+      # Withholds the newest data from instant queries so a scrape in flight is
+      # never read as a dip. DEFAULT IS 30s: leave it and everything takes half
+      # a minute to appear. Rule: latencyOffset >= scrape_interval.
+      - -search.latencyOffset=5s
+    volumes: ["./scrape.yml:/etc/vm/scrape.yml:ro"]
+    ports: ["8428:8428"]
+
+  load:
+    image: alpine:3.21
+    depends_on: [app]
+    command: ["sh", "-c", "while :; do wget -qO- http://app:8000/ >/dev/null 2>&1 || true; sleep 0.3; done"]

@@ -5,9 +5,10 @@
 | `.github/` | **the pipeline that really runs here** — and the shape to copy when you build your own |
 | `app/` | **the thing being built**: Flask app, tests, Dockerfiles, Compose stacks |
 | `pipeline/` | **the story** — one `ci.yml`, thirteen chapters, each caused by the pain of the one before |
-| `topics/` | **one file per question** — triggers, cache, concurrency, retry, reuse, environments, artifacts |
+| `topics/` | **one file per question** — triggers, cache, concurrency, retry, reuse, environments (including the one key a reusable-workflow job may not have), rollback, artifacts |
 | `by-hand/` | the same actions with the action **removed**, written as the HTTP it is |
 | `terraform/` | **deploying it** — the same stack three ways, and the two axes they differ on: who runs Terraform, and who keeps the state |
+| `observability/` | **seeing it** — pull against push, the three mistakes that survive either (a label anyone can forge, a label nobody can bound, a gauge where a histogram belonged), and labs 5–6 running whole |
 
 `docs/` is not an example — it is the site GitHub Pages serves, and the only reason it is
 here is that `topics/triggers-docs-pages.yml` subscribes to `docs/**` while the pipeline

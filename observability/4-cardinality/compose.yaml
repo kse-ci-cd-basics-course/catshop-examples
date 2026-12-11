@@ -1,0 +1,34 @@
+# The mistake, running. BAD_CARDINALITY=1 labels one counter with the request
+# id — a new label value for every request that ever happens.
+#
+#   docker compose up
+#   open http://localhost:8431/vmui/
+name: obs-cardinality
+
+services:
+  app:
+    image: python:3.13-alpine
+    command: ["python", "/app/app.py"]
+    volumes: ["../app.py:/app/app.py:ro"]
+    stop_grace_period: 1s
+    environment:
+      APP_ENV: dev
+      BAD_CARDINALITY: "1"        # the whole example
+      ERROR_RATE: "0.05"
+    ports: ["8003:8000"]
+
+  platform:
+    image: victoriametrics/victoria-metrics:v1.157.0
+    command:
+      - -promscrape.config=/etc/vm/scrape.yml
+      - -retentionPeriod=1d
+      - -storageDataPath=/vm
+      - -search.latencyOffset=5s
+    volumes: ["./scrape.yml:/etc/vm/scrape.yml:ro"]
+    ports: ["8431:8428"]
+
+  # Fast, so the series count moves while you watch.
+  load:
+    image: alpine:3.21
+    depends_on: [app]
+    command: ["sh", "-c", "while :; do wget -qO- http://app:8000/ >/dev/null 2>&1 || true; sleep 0.1; done"]

@@ -1,0 +1,14 @@
+# The SENDER's config. Compare 1-pulled/scrape.yml: same scraping, but this
+# file lives on the sender's side and the platform's address and credential sit
+# beside it in compose.yaml.
+global:
+  scrape_interval: 5s
+  scrape_timeout: 3s
+
+scrape_configs:
+  - job_name: the-app
+    static_configs:
+      - targets: ["app:8000"]
+        labels:
+          env: dev
+          owner: platform-team
