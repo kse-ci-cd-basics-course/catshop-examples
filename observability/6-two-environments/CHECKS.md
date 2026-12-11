@@ -1,6 +1,6 @@
 # Checks
 
-Six, in order. Each fails for one reason. Check 3 cannot pass while 2 fails.
+Seven, in order. Each fails for one reason. Check 3 cannot pass while 2 fails.
 
 ```bash
 docker compose up -d
@@ -76,13 +76,51 @@ claim, kept but not believed. If `env` is `whatever-i-want`, something set
 ## 6 · Closed to the world, open to the scraper
 
 ```bash
-curl -s -o /dev/null -w 'scraper  %{http_code}\n' localhost:8080/prod/metrics
+curl -s -o /dev/null -w 'scraper  %{http_code}\n' localhost:8080/prod/metrics/0
 curl -s -o /dev/null -w 'browser  %{http_code}\n' \
-  -H 'X-Forwarded-For: 203.0.113.7' localhost:8080/prod/metrics
+  -H 'X-Forwarded-For: 203.0.113.7' localhost:8080/prod/metrics/0
 ```
 
 `scraper 200`, `browser 403`. Then re-run check 4: still hundreds. If it went to
 zero, you refused the scraper too.
+
+## 7 · Each copy answers for itself, and the balanced path does not
+
+```bash
+for c in 0 1; do curl -s localhost:8080/prod/metrics/$c \
+  | awk '/^app_requests_total\{/ {gsub(/.* /,"");s+=$1} END {print s+0}'; done
+```
+
+Two different numbers: two processes, two counters. Then watch the balanced
+path move backwards, which is the whole reason the per-copy routes exist:
+
+```bash
+for i in $(seq 10); do curl -s localhost:8080/prod/metrics \
+  | awk '/^app_requests_total\{/ {gsub(/.* /,"");s+=$1} END {print s+0}'; sleep 1; done
+```
+
+Measured here: `33 34 39 36 40 41 40 41 42 44` — three decreases in ten
+seconds. And in the platform, with the `through-the-balancer` job running
+beside the real one for seven minutes (`status="200"`, step 5s):
+
+```
+job="through-the-balancer"  copy=load-balanced
+  20 32 36 35 42 45 48 56 60 65 71 76 71 71      3 decreases of 18 steps
+
+job="my-environments"       copy=0
+  27 31 35 39 41 45 47 50 54 58 62 66 70 70      0
+job="my-environments"       copy=1
+  23 29 33 39 43 49 54 59 62 69 73 79 82 82      0
+```
+
+Note what the sum hides: `sum(app_requests_total{job="through-the-balancer"})`
+over the same window had **no** decreases, because the aggregate happened to
+rise between the instants that were sampled. The damage is in the series, and
+`rate()` is computed on the series.
+
+A counter that goes down is read as a process restart, and `rate()` reports a
+spike where the scrape happened to move from the higher counter to the lower
+one. Nothing about the first row is recoverable by querying better.
 
 ```bash
 docker compose down -v

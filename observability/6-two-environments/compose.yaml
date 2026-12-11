@@ -1,11 +1,13 @@
-# Lab 5's shape: two environments, one published port, one proxy outside both.
+# Lab 5's shape and lab 6's scrape: two environments, two copies inside each,
+# one published port, one proxy outside both.
 #
 #   docker compose up
 #   open http://localhost:8428/vmui/
 #
-# The three constraints are the real ones:
+# The four constraints are the real ones:
 #   ONE port          8080, like the one the roster gives you
 #   TWO environments  integration and prod, each a full stack
+#   TWO copies each   because lab 5 asks for two, from one `count`
 #   ONE proxy         outside both, because one process binds one port
 name: obs-two-environments
 
@@ -24,18 +26,39 @@ services:
     # No `ports`. A database on a host port is reachable by anything that can
     # route to the box.
 
-  app-integration:
+  # Two copies. The alias is what makes them a load-balanced pair: docker's DNS
+  # answers `app-integration` with both addresses, which is how the proxy
+  # spreads ordinary traffic — and exactly why /metrics must NOT go that way.
+  app-integration-0:
     image: python:3.13-alpine
     command: ["python", "/app/app.py"]
     volumes: ["../app.py:/app/app.py:ro"]
     stop_grace_period: 1s
     environment:
       APP_ENV: integration
+      INSTANCE: integration-0
       PORT: "8000"
       ERROR_RATE: "0.10"
       SLOW_RATE: "0.20"
       DATABASE_URL: postgres://postgres:integration-not-a-real-secret@db-integration:5432/catshop
-    networks: [net-integration]
+    networks:
+      net-integration: { aliases: [app-integration] }
+    depends_on: [db-integration]
+
+  app-integration-1:
+    image: python:3.13-alpine
+    command: ["python", "/app/app.py"]
+    volumes: ["../app.py:/app/app.py:ro"]
+    stop_grace_period: 1s
+    environment:
+      APP_ENV: integration
+      INSTANCE: integration-1
+      PORT: "8000"
+      ERROR_RATE: "0.10"
+      SLOW_RATE: "0.20"
+      DATABASE_URL: postgres://postgres:integration-not-a-real-secret@db-integration:5432/catshop
+    networks:
+      net-integration: { aliases: [app-integration] }
     depends_on: [db-integration]
 
   db-prod:
@@ -45,31 +68,47 @@ services:
       POSTGRES_DB: catshop
     networks: [net-prod]
 
-  app-prod:
+  app-prod-0:
     image: python:3.13-alpine
     command: ["python", "/app/app.py"]
     volumes: ["../app.py:/app/app.py:ro"]
     stop_grace_period: 1s
     environment:
       APP_ENV: prod
+      INSTANCE: prod-0
       PORT: "8000"
       # Different values for the SAME names. That is what makes these two
       # environments and not two copies, and why /ready returns two hashes.
       ERROR_RATE: "0.01"
       SLOW_RATE: "0.05"
       DATABASE_URL: postgres://postgres:prod-not-a-real-secret@db-prod:5432/catshop
-    networks: [net-prod]
+    networks:
+      net-prod: { aliases: [app-prod] }
+    depends_on: [db-prod]
+
+  app-prod-1:
+    image: python:3.13-alpine
+    command: ["python", "/app/app.py"]
+    volumes: ["../app.py:/app/app.py:ro"]
+    stop_grace_period: 1s
+    environment:
+      APP_ENV: prod
+      INSTANCE: prod-1
+      PORT: "8000"
+      ERROR_RATE: "0.01"
+      SLOW_RATE: "0.05"
+      DATABASE_URL: postgres://postgres:prod-not-a-real-secret@db-prod:5432/catshop
+    networks:
+      net-prod: { aliases: [app-prod] }
     depends_on: [db-prod]
 
   # On all three networks: the only container that must reach both
-  # environments and be reachable from outside. Note the names it resolves —
-  # app-integration, app-prod. Called `app` twice, it would see two and
-  # resolve neither reliably.
+  # environments and be reachable from outside.
   proxy:
     image: nginx:1.27-alpine
     volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
     networks: [edge, net-integration, net-prod]
-    depends_on: [app-integration, app-prod]
+    depends_on: [app-integration-0, app-integration-1, app-prod-0, app-prod-1]
     ports: ["8080:80"]
 
   # Stands in for grizik.tech/obs/. 5s here, 30s on the course box;
@@ -98,6 +137,6 @@ services:
           wget -qO- http://proxy/prod/        >/dev/null 2>&1 || true
           # Plays the browser: carries X-Forwarded-For, so it gets 403.
           wget -qO- --header "X-Forwarded-For: 203.0.113.7" \
-            http://proxy/prod/metrics >/dev/null 2>&1 || true
+            http://proxy/prod/metrics/0 >/dev/null 2>&1 || true
           sleep 0.4
         done

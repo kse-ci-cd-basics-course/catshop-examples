@@ -1,6 +1,6 @@
 # Seeing it
 
-Five examples, and they differ along exactly two axes: **who starts the transfer**, and **what the
+Six examples, and the first five differ along exactly two axes: **who starts the transfer**, and **what the
 data is**.
 
 | | | who starts it | credential on the sender | what it can carry |
@@ -10,7 +10,7 @@ data is**.
 | **3** | `3-who-decides-the-labels` | both, side by side | — | the difference |
 | **4** | `4-cardinality` | either | — | the mistake |
 | **5** | `5-histogram-not-gauge` | either | — | the shape of the data |
-| **6** | `6-two-environments` | **the platform** | none | lab 5's shape, complete |
+| **6** | `6-two-environments` | **the platform** | none | labs 5 and 6, complete: two environments, two copies each, four targets |
 
 One and two are the same application and the same storage. The *only* difference is which side
 opens the connection — and that one difference decides whether a credential exists, whether a label
@@ -40,20 +40,28 @@ stack you meet has a scraper for one and a shipper for the other.
 ## How the course uses this
 
 The course platform **pulls**. `grizik.tech/obs/` is a VictoriaMetrics that scrapes every student's
-three environments over loopback, because every space already publishes on `127.0.0.1:<port>` — the
-targets were already on the scraper's own interface, so pull cost nothing and deleted a credential
-per student and a collector container per space.
+**four targets** over loopback — two environments, two copies inside each — because every space
+already publishes on `127.0.0.1:<port>`, so the targets were already on the scraper's own interface.
+Pull cost nothing and deleted a credential per student and a collector container per space.
+
+**Four, and not two, because a scrape target is a process rather than a service.** Each copy of the
+application counts its own requests in its own memory. One address per environment would be scraped
+through the student's load balancer, so consecutive scrapes read copy 0's counters, then copy 1's,
+then copy 0's again — and a counter that goes down is read as a restart. Kubernetes scrapes pods and
+not Services for the same reason. `6-two-environments` runs that mistake on purpose, in a second
+job, so the sawtooth is something you look at rather than something you are told about.
 
 Logs stay on the machine, read from the container's stdout by the pipeline, for exactly the reason
 above: there is no endpoint to GET a log stream from.
 
 ## Six is the course box in miniature
 
-`6-two-environments/` is lab 5's shape, complete and running: two environments,
-one published port, one proxy outside both, one platform scraping by path. The
-routing is the part you write in the lab; `scrape.yml` is the part the course
-generates from the roster, included so the scrape is not magic. `CHECKS.md` has
-six checks for your own stack.
+`6-two-environments/` is labs 5 and 6 complete and running: two environments,
+two copies inside each, one published port, one proxy outside both, and a
+platform that scrapes four paths. The routing is the part you write in the lab;
+`scrape.yml` is the part the course generates from the roster, included so the
+scrape is not magic. `CHECKS.md` has seven checks for your own stack, and
+number seven is the one where you watch a counter go backwards.
 
 ## Running them
 

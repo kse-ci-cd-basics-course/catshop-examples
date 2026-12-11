@@ -1,12 +1,22 @@
 # The same proxy as nginx.conf, rendered by Terraform from a loop over your
 # environment names — so adding a third is one entry in one variable.
 #
+# Note the dollars: nginx variables are written $host, NOT $$host. Terraform
+# only treats $${ as an escape, so a doubled dollar in front of a name renders
+# as a literal $$ and nginx refuses the file with "invalid variable name".
+# Measured: this file had that bug until it was rendered and read.
+#
 #   locals { envs = { integration = {}, prod = {} } }
 #
 #   content = templatefile("$${path.module}/nginx.conf.tftpl", {
-#     envs = keys(local.envs)
-#     port = 8000
+#     envs    = keys(local.envs)
+#     copies  = 2
+#     port    = 8000
 #   })
+#
+# `copies` is the same number the app containers are created with, so a route
+# per copy appears without anybody editing this file — which is the only way a
+# route and a container stay in agreement.
 
 resolver 127.0.0.11 valid=10s ipv6=off;
 
@@ -20,19 +30,27 @@ server {
     return 200 "proxy ok\n";
   }
 
-  location ~ ^/(${join("|", envs)})/metrics$$ {
-    if ($$http_x_forwarded_for != "") { return 403; }
-    set $$up_m "app-$$1";
-    proxy_pass http://$$up_m:${port}/metrics;
+  # One route per copy: the scrape must reach a process, not a load balancer.
+  location ~ ^/(${join("|", envs)})/metrics/([0-${copies - 1}])$ {
+    if ($http_x_forwarded_for != "") { return 403; }
+    set $up_c "app-$1-$2";
+    proxy_pass http://$up_c:${port}/metrics;
+  }
+
+  # The load-balanced one. For curling by hand; never for graphing.
+  location ~ ^/(${join("|", envs)})/metrics$ {
+    if ($http_x_forwarded_for != "") { return 403; }
+    set $up_m "app-$1";
+    proxy_pass http://$up_m:${port}/metrics;
   }
 
 %{ for env in envs ~}
   location /${env}/ {
-    set $$up app-${env};
-    rewrite ^/${env}/(.*)$$ /$$1 break;
-    proxy_pass http://$$up:${port};
-    proxy_set_header Host $$host;
-    proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+    set $up app-${env};
+    rewrite ^/${env}/(.*)$ /$1 break;
+    proxy_pass http://$up:${port};
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   }
 %{ endfor ~}
 
