@@ -1,6 +1,11 @@
 # Multi-stage Dockerfile
 FROM python:3.12-slim AS build
 
+# Nothing in this app compiles: flask, requests and psycopg[binary] all install from wheels.
+# The toolchain is here so the build stage has something worth throwing away, which is what the
+# second FROM demonstrates. In a real project it is here because something really does need it.
+# If nothing in your requirements.txt compiles, leave this out -- you keep both stages and save
+# the layer. Students copied it unchanged in lab 1, so it is spelled out here.
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential libpq-dev \
  && rm -rf /var/lib/apt/lists/*
 

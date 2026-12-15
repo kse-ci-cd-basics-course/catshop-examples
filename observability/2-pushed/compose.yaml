@@ -1,0 +1,53 @@
+# Same application and same storage as 1-pulled. One difference: the sender
+# opens the connection.
+#
+#   docker compose up
+#   open http://localhost:8429/vmui/     course / not-a-real-secret
+name: obs-pushed
+
+services:
+  app:
+    image: python:3.13-alpine
+    command: ["python", "/app/app.py"]
+    volumes: ["../app.py:/app/app.py:ro"]
+    stop_grace_period: 1s
+    environment:
+      APP_ENV: dev
+      ERROR_RATE: "0.08"
+      SLOW_RATE: "0.15"
+    ports: ["8001:8000"]
+
+  # No scrape config: it fetches nothing. It accepts writes — and an endpoint
+  # that accepts writes must know who is writing. That is the credential
+  # appearing. -httpAuth covers every route, which is honest: the same switch
+  # then also guards reads.
+  platform:
+    image: victoriametrics/victoria-metrics:v1.157.0
+    command:
+      - -retentionPeriod=1d
+      - -storageDataPath=/vm
+      - -search.latencyOffset=5s
+      - -httpAuth.username=course
+      - -httpAuth.password=not-a-real-secret
+    ports: ["8429:8428"]
+
+  # Scrapes locally, then pushes. Holds the platform's address AND its
+  # password — here in plaintext, in anger a secret you own and rotate.
+  sender:
+    image: victoriametrics/vmagent:v1.157.0
+    depends_on: [platform, app]
+    command:
+      - -promscrape.config=/etc/vm/vmagent.yml
+      - -remoteWrite.url=http://platform:8428/api/v1/write
+      - -remoteWrite.basicAuth.username=course
+      - -remoteWrite.basicAuth.password=not-a-real-secret
+      # A disk queue, because the sender decides when to send and the platform
+      # may be down then. Pull needs no equivalent: a failed fetch is just a
+      # failed fetch.
+      - -remoteWrite.tmpDataPath=/tmp/vmagent
+    volumes: ["./vmagent.yml:/etc/vm/vmagent.yml:ro"]
+
+  load:
+    image: alpine:3.21
+    depends_on: [app]
+    command: ["sh", "-c", "while :; do wget -qO- http://app:8000/ >/dev/null 2>&1 || true; sleep 0.3; done"]

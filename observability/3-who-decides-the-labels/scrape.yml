@@ -1,0 +1,22 @@
+# Two jobs, same target, differing only in honor_labels. The app emits
+# app_claimed_env{env="whatever-i-want"} on purpose.
+global:
+  scrape_interval: 5s
+  scrape_timeout: 3s
+
+scrape_configs:
+  # The default, and the right one: the scraper's label wins, the target's is
+  # kept under a prefix rather than discarded.
+  - job_name: scraper-decides
+    honor_labels: false
+    static_configs:
+      - targets: ["app:8000"]
+        labels: {env: dev}
+
+  # Trusting whatever the target says. This is what a PUSH platform does by
+  # construction — there is no scraper-side label to prefer.
+  - job_name: target-decides
+    honor_labels: true
+    static_configs:
+      - targets: ["app:8000"]
+        labels: {env: dev}

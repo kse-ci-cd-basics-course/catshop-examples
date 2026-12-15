@@ -57,3 +57,32 @@ lets a pull request deploy it.
 
 Set **deployment branches** on each environment too, so the rule is enforced by GitHub and not
 only by the file: `sandbox` and `stage` allow any branch, `production` allows `main` only.
+
+---
+
+## The constraint that decides the shape
+
+**A job that calls a reusable workflow cannot declare `environment:`.** The keys such a job may
+carry are `name`, `uses`, `with`, `secrets`, `needs`, `if`, `permissions`, `strategy` and
+`concurrency` — and the workflow fails to parse if `environment` is among them.
+
+That is not cosmetic. `environment:` is what hands a job *that environment's* secrets, what lets a
+protection rule stop it, and what records the deployment. Without it, `secrets.DB_PASSWORD` is the
+**repository** secret of that name — one value for every environment, which is the thing
+environments exist to avoid, and it fails quietly rather than loudly.
+
+Two ways out:
+
+| | |
+|---|---|
+| declare the environment **inside** the reusable workflow, from an input | works; moves the decision into a file the caller cannot see |
+| make the deploy job an **ordinary job**, and share steps as **composite actions** | what `environments-reusable-and-rollback.yml` does, and what lab 5 asks for |
+
+The second is the right default when the things worth sharing are *steps* — proving identity,
+resolving state, probing a URL — rather than a whole job.
+
+## Rolling back
+
+`workflow_dispatch` with a digest input, and `if: inputs.image == ''` on the **build** job only.
+A rollback deploys bytes that already exist and were already running; rebuilding the old commit
+produces different bytes and deploys something nobody has run. See the same file.

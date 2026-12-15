@@ -1,0 +1,55 @@
+# The platform's side. You never write this.
+#
+# On the course box it is generated from roster.json, one file per student, and
+# you do not have access to it. It is here so the scrape is not magic.
+global:
+  scrape_interval: 5s
+  scrape_timeout: 3s
+
+scrape_configs:
+  # ── the right way: one target per COPY ──────────────────────────────────
+  # ONE address, four targets. Both environments and both copies are behind one
+  # proxy on one port, so the path is what separates them — that is what
+  # __metrics_path__ is for. `copy` is assigned HERE, by the scraper, from the
+  # address it chose: a label the target cannot claim.
+  - job_name: my-environments
+    static_configs:
+      - targets: ["proxy:80"]
+        labels: { student: your-github-login, env: integration, copy: "0",
+                  __metrics_path__: /integration/metrics/0 }
+      - targets: ["proxy:80"]
+        labels: { student: your-github-login, env: integration, copy: "1",
+                  __metrics_path__: /integration/metrics/1 }
+      - targets: ["proxy:80"]
+        labels: { student: your-github-login, env: prod, copy: "0",
+                  __metrics_path__: /prod/metrics/0 }
+      - targets: ["proxy:80"]
+        labels: { student: your-github-login, env: prod, copy: "1",
+                  __metrics_path__: /prod/metrics/1 }
+
+  # ── the wrong way, running on purpose ───────────────────────────────────
+  # The same two environments, scraped through the load balancer. Leave this up
+  # for a minute and then compare, in vmui:
+  #
+  #   rate(app_requests_total{job="through-the-balancer"}[1m])
+  #   rate(app_requests_total{job="my-environments",env="prod"}[1m])
+  #
+  # The first one is a sawtooth with rate spikes where the scrape happened to
+  # move from the copy with the higher counter to the one with the lower. The
+  # second is a rate. Nothing about the first is recoverable by querying
+  # better.
+  - job_name: through-the-balancer
+    static_configs:
+      - targets: ["proxy:80"]
+        labels: { student: your-github-login, env: integration, copy: load-balanced,
+                  __metrics_path__: /integration/metrics }
+      - targets: ["proxy:80"]
+        labels: { student: your-github-login, env: prod, copy: load-balanced,
+                  __metrics_path__: /prod/metrics }
+
+  # Always-working reference. If this is down, the problem is not your config.
+  - job_name: platform
+    static_configs:
+      - targets: ["platform:8428"]
+        labels:
+          role: platform

@@ -7,7 +7,7 @@ The same stack five times, one service or one setting added each time. **Step 1 
 |---|---|
 | `Dockerfile` | the plain one. Read this first |
 | `Dockerfile.optimized` | requirements copied and installed **before** the source, so an edit to `app.py` does not reinstall anything |
-| `Dockerfile.multistage` | build stage thrown away, runtime stage small |
+| `Dockerfile.multistage` | build stage thrown away, runtime stage small. Its `build-essential` is a **demonstration**, not a need — this app installs from wheels, and the file says so |
 
 | Step | Adds | Note what is **not** there |
 |---|---|---|

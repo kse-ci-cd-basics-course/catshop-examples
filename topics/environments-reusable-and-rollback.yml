@@ -1,0 +1,138 @@
+# Two facts that decide the shape of a deployment pipeline, in one file.
+#
+# ONE · A job that calls a reusable workflow cannot claim an environment.
+#
+#   jobs:
+#     deploy:
+#       uses: ./.github/workflows/_deploy.yml   # a CALL
+#       environment: production                 # <- not allowed. The run fails
+#                                               #    to parse, before anything
+#                                               #    executes.
+#
+#   The keys a calling job may carry are name, uses, with, secrets, needs, if,
+#   permissions, strategy and concurrency. `environment` is not among them, and
+#   the consequence is not cosmetic: `environment:` is what hands a job that
+#   environment's secrets, what lets a protection rule stop it, and what writes
+#   the deployment onto the Environments page. Without it, `secrets.DB_PASSWORD`
+#   resolves to the REPOSITORY secret of that name, or to nothing — silently,
+#   with one value for every environment, which is the thing environments exist
+#   to avoid.
+#
+#   Two ways out, and they are both in this file:
+#     a) the environment is declared INSIDE the reusable workflow, from an
+#        input — `jobs.deploy.environment: ${{ inputs.environment }}`
+#     b) the deploy job is an ordinary job, and the steps it would have reused
+#        are composite actions
+#
+#   (b) is what the course's lab 5 does, because the steps worth sharing —
+#   proving identity, resolving state — are steps, not jobs.
+#
+# TWO · Rolling back is deploying an old artifact, not running the pipeline
+#       backwards.
+#
+#   `workflow_dispatch` takes a digest. When it is set, nothing is built: the
+#   bytes that were good an hour ago still exist in the registry. Rebuilding
+#   the previous commit would produce different bytes — a different base layer,
+#   a dependency that moved — so a "rollback" that builds is a deployment of
+#   something nobody has ever run.
+name: environments · the gate, and going back
+
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+    inputs:
+      image:
+        description: "deploy this digest instead of building — ghcr.io/owner/app@sha256:…"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  deployments: write          # an `environment:` job records one
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}/app
+
+jobs:
+  # Skipped entirely on a rollback. `if:` on the build, not on the deploys.
+  build:
+    if: ${{ inputs.image == '' }}
+    runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: push
+        uses: docker/build-push-action@v6
+        with: { push: true, tags: "${{ env.IMAGE }}:${{ github.sha }}" }
+
+  # One digest, decided once, consumed by every deploy. The only job that is
+  # allowed to have an opinion about which bytes ship.
+  resolve:
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    outputs:
+      image: ${{ steps.pin.outputs.image }}
+    steps:
+      - id: pin
+        run: |
+          set -euo pipefail
+          if [ -n "${{ inputs.image }}" ]; then
+            echo "image=${{ inputs.image }}" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Rollback::nothing is being built"
+          else
+            echo "image=${{ env.IMAGE }}@${{ needs.build.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          fi
+
+  # An ordinary job, so it CAN claim an environment. The three steps that would
+  # have been worth reusing are a composite action instead.
+  staging:
+    needs: resolve
+    runs-on: ubuntu-24.04
+    environment:
+      name: staging
+      url: https://staging.example.invalid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deploy      # composite: reusable, and no job of its own
+        with:
+          image: ${{ needs.resolve.outputs.image }}
+          token: ${{ secrets.DEPLOY_TOKEN }}   # staging's value, because of `environment:`
+
+  # The gate is on the environment, not in this file: required reviewers, and
+  # deployment branches limited to main. So there is no `if:` here — the run
+  # arrives and waits.
+  production:
+    needs: [resolve, staging]
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+      url: https://example.invalid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deploy
+        with:
+          image: ${{ needs.resolve.outputs.image }}
+          token: ${{ secrets.DEPLOY_TOKEN }}   # production's value. Same name
+
+  # The other way out: the environment is declared inside the reusable
+  # workflow, from an input. It works, and it moves the decision into a file
+  # the caller cannot see — which is fine for a platform team and wrong for a
+  # lab about what an environment IS.
+  #
+  # canary:
+  #   needs: resolve
+  #   uses: ./.github/workflows/_deploy.yml
+  #   with:
+  #     environment: canary                  # the CALLED workflow does:
+  #     image: ${{ needs.resolve.outputs.image }}
+  #   secrets: inherit                       #   jobs.deploy.environment:
+  #                                          #     ${{ inputs.environment }}
